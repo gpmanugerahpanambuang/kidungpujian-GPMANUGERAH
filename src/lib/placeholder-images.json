@@ -1,3 +1,10 @@
 {
-  "placeholderImages": []
+  "placeholderImages": [
+    {
+      "id": "hero-image",
+      "description": "A congregation singing in a church, conveying a sense of community and worship.",
+      "imageUrl": "https://picsum.photos/seed/church/1920/1080",
+      "imageHint": "church worship"
+    }
+  ]
 }
