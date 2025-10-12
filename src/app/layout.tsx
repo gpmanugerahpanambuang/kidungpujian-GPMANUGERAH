@@ -5,7 +5,6 @@ import { cn } from '@/lib/utils';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { Toaster } from "@/components/ui/toaster"
-import { AuthProvider } from '@/lib/auth';
 
 const alegreya = Alegreya({
   subsets: ['latin'],
@@ -33,14 +32,12 @@ export default function RootLayout({
           alegreya.variable
         )}
       >
-        <AuthProvider>
           <div className="relative flex min-h-dvh flex-col bg-background">
             <Header />
             <main className="flex-1">{children}</main>
             <Footer />
           </div>
           <Toaster />
-        </AuthProvider>
       </body>
     </html>
   );
