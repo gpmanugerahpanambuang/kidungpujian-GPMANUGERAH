@@ -63,7 +63,7 @@ export function Header() {
                 <span className="sr-only">Buka menu</span>
               </Button>
             </SheetTrigger>
-            <SheetContent side="left" className="w-1/2 bg-primary text-primary-foreground border-r-secondary/50">
+            <SheetContent side="right" className="w-[70%] bg-primary text-primary-foreground border-l-secondary/50">
               <SheetTitle className="sr-only">Menu</SheetTitle>
               <div className="flex h-full flex-col">
                 <div className="flex items-center justify-between p-4 border-b border-secondary/20">
