@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { toast } from '@/hooks/use-toast';
+import { useToast } from '@/hooks/use-toast';
 import {
   addBook,
   updateBook,
@@ -75,6 +75,7 @@ export default function AdminClientPage({ initialBooks, initialSongs }: AdminCli
   const { logout } = useAuth();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const { toast } = useToast();
 
   const [books, setBooks] = useState<Book[]>(initialBooks);
   const [songs, setSongs] = useState<Song[]>(initialSongs);
@@ -102,8 +103,16 @@ export default function AdminClientPage({ initialBooks, initialSongs }: AdminCli
   const handleSelectBook = (bookId: string) => {
     setSelectedBookId(bookId);
     startTransition(async () => {
-      const newSongs = await fetch(`/api/songs?bookId=${bookId}`).then(res => res.json());
-      setSongs(newSongs);
+      // In a real app with more data, you might want to fetch this from the server.
+      // For now, we'll just filter the initial songs if it's faster.
+      // Let's stick with the fetch to keep it consistent.
+      const res = await fetch(`/api/songs?bookId=${bookId}`);
+      if (res.ok) {
+          const newSongs = await res.json();
+          setSongs(newSongs);
+      } else {
+          toast({ title: 'Error', description: 'Gagal memuat lagu.', variant: 'destructive' });
+      }
     });
   };
 
@@ -131,6 +140,25 @@ export default function AdminClientPage({ initialBooks, initialSongs }: AdminCli
     setIsSongModalOpen(true);
   };
 
+  const refreshBooks = async () => {
+    const res = await fetch('/api/books');
+    if(res.ok) {
+        const updatedBooks = await res.json();
+        setBooks(updatedBooks);
+        return updatedBooks;
+    }
+    return books;
+  }
+
+  const refreshSongs = async (bookId: string) => {
+     const res = await fetch(`/api/songs?bookId=${bookId}`);
+      if (res.ok) {
+          const newSongs = await res.json();
+          setSongs(newSongs);
+      }
+  }
+
+
   const onBookSubmit = (values: z.infer<typeof bookSchema>) => {
     startTransition(async () => {
       try {
@@ -141,8 +169,7 @@ export default function AdminClientPage({ initialBooks, initialSongs }: AdminCli
           await addBook(values.name);
           toast({ title: 'Sukses', description: 'Buku baru berhasil ditambahkan.' });
         }
-        const updatedBooks = await fetch('/api/books').then(res => res.json());
-        setBooks(updatedBooks);
+        await refreshBooks();
         setIsBookModalOpen(false);
       } catch (error) {
         toast({ title: 'Error', description: 'Gagal menyimpan buku.', variant: 'destructive' });
@@ -160,8 +187,7 @@ export default function AdminClientPage({ initialBooks, initialSongs }: AdminCli
           await addSong(values);
           toast({ title: 'Sukses', description: 'Lagu baru berhasil ditambahkan.' });
         }
-        const updatedSongs = await fetch(`/api/songs?bookId=${values.bookId}`).then(res => res.json());
-        setSongs(updatedSongs);
+        await refreshSongs(values.bookId);
         setSelectedBookId(values.bookId);
         setIsSongModalOpen(false);
       } catch (error) {
@@ -176,14 +202,12 @@ export default function AdminClientPage({ initialBooks, initialSongs }: AdminCli
       try {
         await deleteBook(deletingBookId);
         toast({ title: 'Sukses', description: 'Buku berhasil dihapus.' });
-        const updatedBooks = await fetch('/api/books').then(res => res.json());
-        setBooks(updatedBooks);
+        const updatedBooks = await refreshBooks();
         if (selectedBookId === deletingBookId) {
             const newSelectedId = updatedBooks[0]?.id || null;
             setSelectedBookId(newSelectedId);
             if(newSelectedId) {
-                const newSongs = await fetch(`/api/songs?bookId=${newSelectedId}`).then(res => res.json());
-                setSongs(newSongs);
+                await refreshSongs(newSelectedId);
             } else {
                 setSongs([]);
             }
@@ -200,10 +224,9 @@ export default function AdminClientPage({ initialBooks, initialSongs }: AdminCli
     if (!deletingSong) return;
     startTransition(async () => {
       try {
-        await deleteSong(deletingSong.id, deletingSong.bookId);
+        await deleteSong(deletingSong.id);
         toast({ title: 'Sukses', description: 'Lagu berhasil dihapus.' });
-        const updatedSongs = await fetch(`/api/songs?bookId=${deletingSong.bookId}`).then(res => res.json());
-        setSongs(updatedSongs);
+        await refreshSongs(deletingSong.bookId);
         setIsDeleteSongModalOpen(false);
         setDeletingSong(null);
       } catch (error) {
@@ -237,8 +260,8 @@ export default function AdminClientPage({ initialBooks, initialSongs }: AdminCli
               <div className="flex flex-col gap-2">
                 {books.map(book => (
                   <div key={book.id} data-active={selectedBookId === book.id} className="group flex items-center gap-2 p-2 rounded-md transition-colors data-[active=true]:bg-accent/20">
-                     <Button variant="ghost" className="flex-1 justify-start" onClick={() => handleSelectBook(book.id)}>
-                        <BookIcon className="mr-2 h-4 w-4" /> {book.name}
+                     <Button variant="ghost" className="flex-1 justify-start text-left h-auto" onClick={() => handleSelectBook(book.id)}>
+                        <BookIcon className="mr-2 h-4 w-4 flex-shrink-0" /> <span className="flex-1">{book.name}</span>
                      </Button>
                     <div className="opacity-0 group-hover:opacity-100 transition-opacity flex gap-1">
                         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditBookModal(book)}>

@@ -31,6 +31,7 @@ const fromDoc = <T>(docSnap: any): T => {
 
 // Book Actions
 export async function getBooks() {
+  noStore();
   const q = query(collection(db, 'books'), orderBy('name', 'asc'));
   const querySnapshot = await getDocs(q);
   const books = querySnapshot.docs.map(doc => fromDoc<Book>(doc));
@@ -88,14 +89,35 @@ export async function deleteBook(id: string) {
 
 // Song Actions
 export async function getSongsForBook(bookId: string) {
+  noStore();
   const q = query(
     collection(db, 'songs'),
     where('bookId', '==', bookId),
     orderBy('number', 'asc')
   );
   const querySnapshot = await getDocs(q);
-  const songs = querySnapshot.docs.map(doc => fromDoc<Song>(doc));
-  return songs;
+  const songs = querySnapshot.docs.map(doc => {
+      const data = doc.data();
+      // Firestore sorts numbers as strings, so "10" comes before "2".
+      // We'll sort them numerically here.
+      return {
+        ...data,
+        id: doc.id,
+        createdAt: data.createdAt?.toDate().toISOString(),
+      }
+  });
+
+  songs.sort((a, b) => {
+    const numA = parseInt(a.number, 10);
+    const numB = parseInt(b.number, 10);
+    if (!isNaN(numA) && !isNaN(numB)) {
+      return numA - numB;
+    }
+    // Fallback to string comparison if not a number
+    return a.number.localeCompare(b.number);
+  });
+
+  return songs as Song[];
 }
 
 export async function getSong(id: string) {
@@ -119,40 +141,53 @@ export async function addSong(songData: Omit<Song, 'id' | 'createdAt'>) {
 
 export async function updateSong(id: string, songData: Partial<Omit<Song, 'id' | 'createdAt'>>) {
   const docRef = doc(db, 'songs', id);
+  const oldSongSnap = await getDoc(docRef);
+  const oldSongData = oldSongSnap.data();
+
   await updateDoc(docRef, songData);
+  
   revalidatePath('/admin');
-  if (songData.bookId) {
+  if (oldSongData?.bookId) {
+      revalidatePath(`/book/${oldSongData.bookId}`);
+  }
+  if (songData.bookId && songData.bookId !== oldSongData?.bookId) {
     revalidatePath(`/book/${songData.bookId}`);
   }
   revalidatePath(`/song/${id}`);
 }
 
-export async function deleteSong(id: string, bookId: string) {
+export async function deleteSong(id: string) {
   const docRef = doc(db, 'songs', id);
-  await deleteDoc(docRef);
-  revalidatePath('/admin');
-  revalidatePath(`/book/${bookId}`);
+  const docSnap = await getDoc(docRef);
+  const song = docSnap.data();
+  if (song) {
+      await deleteDoc(docRef);
+      revalidatePath('/admin');
+      revalidatePath(`/book/${song.bookId}`);
+  }
 }
 
 // Download Action
 export async function downloadBookAsTxt(bookId: string): Promise<{ content: string; bookName: string } | null> {
+  noStore();
   const book = await getBook(bookId);
   if (!book) return null;
 
   const songs = await getSongsForBook(bookId);
-  if (songs.length === 0) {
-    return { content: 'Buku ini tidak memiliki lagu.', bookName: book.name };
-  }
-
+  
   let content = `Buku: ${book.name}\n\n`;
   content += '========================================\n\n';
 
-  songs.forEach(song => {
-    content += `Nomor: ${song.number}\n`;
-    content += `Judul: ${song.title}\n\n`;
-    content += `${song.lyrics}\n\n`;
-    content += '========================================\n\n';
-  });
+  if (songs.length === 0) {
+    content += 'Buku ini tidak memiliki lagu.';
+  } else {
+    songs.forEach(song => {
+      content += `No. ${song.number}\n`;
+      content += `${song.title}\n\n`;
+      content += `${song.lyrics}\n\n`;
+      content += '========================================\n\n';
+    });
+  }
 
   return { content, bookName: book.name.replace(/\s+/g, '_') };
 }

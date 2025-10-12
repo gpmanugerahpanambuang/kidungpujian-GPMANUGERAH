@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { downloadBookAsTxt } from '@/lib/utils';
 import { downloadBookAsTxt as downloadAction } from '@/lib/actions';
-import { toast } from '@/hooks/use-toast';
+import { useToast } from '@/hooks/use-toast';
 import { Download } from 'lucide-react';
 
 type DownloadButtonProps = {
@@ -13,17 +13,22 @@ type DownloadButtonProps = {
 
 export function DownloadButton({ bookId }: DownloadButtonProps) {
   const [isPending, startTransition] = useTransition();
+  const { toast } = useToast();
 
   const handleDownload = () => {
     startTransition(async () => {
-      const result = await downloadAction(bookId);
-      if (result) {
-        downloadBookAsTxt(result.content, result.bookName);
-        toast({ title: 'Sukses', description: 'Buku sedang diunduh.' });
-      } else {
-        toast({
+      try {
+        const result = await downloadAction(bookId);
+        if (result) {
+          downloadBookAsTxt(result.content, result.bookName);
+          toast({ title: 'Sukses', description: 'Buku sedang diunduh.' });
+        } else {
+          throw new Error('Buku tidak ditemukan.');
+        }
+      } catch (error) {
+         toast({
           title: 'Gagal Mengunduh',
-          description: 'Buku tidak ditemukan atau terjadi kesalahan.',
+          description: 'Terjadi kesalahan saat mempersiapkan file unduhan.',
           variant: 'destructive',
         });
       }
